@@ -95,13 +95,22 @@ var remaining_retreat_distance = 0
 var last_animation
 
 # the time in milliseconds when last_animation finished
-var last_animation_end_time
+var last_animation_end_time = 0
 
 # how many times in a row the current animation has played
 var animation_repeat_count = 1
 
 # animations are at 10 frames per second
 const FPS = 10.0
+
+# CPU/AI state (used for Player TWO when CPU mode is enabled)
+var ai_mode = "off"
+var ai_move_dir = 0
+var ai_decision_timer = 0.0
+var ai_react_cooldown = 0.0
+var ai_config_poll_timer = 0.0
+var anim_token = 0
+var lan_client = false
 
 ##
 ## Note that the player will Idle until start() is called.
@@ -134,11 +143,54 @@ func _ready():
 ## processing are disabled.
 ##
 func start():
+	ai_mode = get_active_ai_mode()
 	anim_node.get_animation("Idle").loop = false
-	set_state(PLAYING)
+	if not lan_client:
+		set_state(PLAYING)
+
+func set_lan_client(enabled):
+	lan_client = enabled
+	if enabled:
+		set_process_input(false)
+		set_physics_process(false)
+		if has_node("Area2D_Body"):
+			$Area2D_Body.set_deferred("monitoring", false)
+		if has_node("Area2D_Defense"):
+			$Area2D_Defense.set_deferred("monitoring", false)
+
+func apply_lan_state(x_pos, anim_name, energy):
+	position.x = lerp(position.x, float(x_pos), 0.65)
+	if energy < current_energy:
+		current_energy = energy
+		emit_signal("energy_changed", current_energy as float / initial_energy)
+		if opponent_anim_node and opponent_anim_node.current_animation == "Insult":
+			play_insult_hit_effect()
+		else:
+			play_hit_effect()
+		if current_energy == 0:
+			set_state(DEAD)
+	elif energy > current_energy:
+		current_energy = energy
+		emit_signal("energy_changed", current_energy as float / initial_energy)
+	if anim_name != "" and anim_node.current_animation != anim_name:
+		if anim_node.has_animation(anim_name):
+			if anim_name == "Idle":
+				anim_node.get_animation("Idle").loop = true
+			anim_node.play(anim_name)
+			if anim_name == "Insult":
+				get_node("InsultPlayer" + str(randi() % 3 + 1)).play()
+
+func get_active_ai_mode():
+	if player_number != TWO:
+		return "off"
+	return PreloadScript01.get_web_cpu_mode()
 
 func set_state(new_state):
 	state = new_state
+	if lan_client:
+		set_process_input(false)
+		set_physics_process(false)
+		return
 	set_process_input(new_state == PLAYING)
 	set_physics_process(new_state == PLAYING)
 
@@ -164,58 +216,184 @@ func is_defense_right_for_attack(defense, attack):
 func current_anim_frame():
 	return anim_node.current_animation_position * FPS
 
-func _input(event):
-	
-	# we are only interested in action press events
+func _can_interrupt_for_action():
+	return (not busy) or (
+		anim_node.current_animation in [ "Trick", "Get_hit" ]
+		and current_anim_frame() >= 4
+	)
 
-	if not event.is_action_type() or not event.is_pressed():
+func trigger_move(anim_name):
+	if anim_name == "Insult":
+		if play_animation("Insult"):
+			var audio_name = "InsultPlayer" + str(randi() % 3 + 1)
+			get_node(audio_name).play()
+			return true
+		return false
+	return play_animation(anim_name)
+
+func _pick_non_repeating_attack(candidates):
+	var pool = []
+	for move in candidates:
+		if last_animation != move or animation_repeat_count < 2:
+			pool.append(move)
+	if pool.empty():
+		return candidates[randi() % candidates.size()]
+	return pool[randi() % pool.size()]
+
+func _run_ai(delta):
+	if not opponent_node:
+		return 0
+	ai_react_cooldown = max(0.0, ai_react_cooldown - delta)
+	ai_decision_timer -= delta
+
+	var dist = abs(opponent_node.position.x - position.x)
+	var opp_anim = opponent_anim_node.current_animation if opponent_anim_node else ""
+
+	var def_chance = 0.50
+	var atk_chance = 0.62
+	var min_cd = 0.22
+	var max_cd = 0.42
+	if ai_mode == "easy":
+		def_chance = 0.24
+		atk_chance = 0.42
+		min_cd = 0.42
+		max_cd = 0.72
+	elif ai_mode == "hard":
+		def_chance = 0.80
+		atk_chance = 0.84
+		min_cd = 0.11
+		max_cd = 0.24
+
+	# Reactive defense against incoming attacks
+	if _can_interrupt_for_action() and ai_react_cooldown <= 0.0 and opponent_node.busy:
+		if opp_anim in [ "Slap", "Punch", "Kick", "Slash", "Insult" ]:
+			if opp_anim == "Insult" or dist < 85.0:
+				ai_react_cooldown = min_cd + 0.15
+				if randf() < def_chance:
+					if opp_anim == "Slap":
+						trigger_move("Crouch" if randf() < 0.75 else "Parry")
+						return 0
+					elif opp_anim == "Kick":
+						trigger_move("Jump")
+						return 0
+					elif opp_anim == "Insult":
+						trigger_move("Crouch" if randf() < 0.5 else "Jump")
+						return 0
+					else:
+						trigger_move("Parry")
+						return 0
+
+	if ai_decision_timer > 0.0:
+		return ai_move_dir
+
+	ai_decision_timer = min_cd + randf() * (max_cd - min_cd)
+
+	if not _can_interrupt_for_action():
+		return 0
+
+	if dist > 115.0:
+		if randf() < 0.22 * atk_chance:
+			trigger_move("Insult")
+			return 0
+		ai_move_dir = 1
+	elif dist > 64.0:
+		var roll = randf()
+		if roll < 0.18 * atk_chance:
+			trigger_move("Insult")
+			return 0
+		elif roll < 0.30:
+			trigger_move("Trick")
+			return 0
+		elif roll < 0.88:
+			ai_move_dir = 1
+		else:
+			ai_move_dir = 0
+	else:
+		var roll = randf()
+		if roll < atk_chance:
+			var move = _pick_non_repeating_attack([ "Punch", "Slap", "Kick", "Slash", "Insult" ])
+			trigger_move(move)
+			ai_move_dir = 0
+			return 0
+		elif roll < atk_chance + 0.16:
+			ai_move_dir = -1
+		elif roll < atk_chance + 0.28:
+			trigger_move("Trick")
+			return 0
+		else:
+			ai_move_dir = 1 if dist > 46.0 else 0
+
+	return ai_move_dir
+
+func _input(event):
+	if ai_mode != "off":
+		return
+
+	# we are only interested in non-echo action press events
+
+	if not event.is_action_type() or not event.is_pressed() or event.is_echo():
 		return
 
 	# most actions cannot be interrupted, but there are two exceptions: Trick
 	# and Get_hit can be interrupted starting at frame 4 of their respective
 	# animations
 
-	if (busy
-		and (not anim_node.current_animation in [ "Trick", "Get_hit" ]
-			 or current_anim_frame() < 4)):
+	if not _can_interrupt_for_action():
 		return
 
 	var my_actions = ui_actions[player_number]
+	var press_b = event.is_action_pressed(my_actions[B]) or Input.is_action_pressed(my_actions[B])
+	var press_a = event.is_action_pressed(my_actions[A]) or Input.is_action_pressed(my_actions[A])
 
-	if Input.is_action_pressed(my_actions[B]):
+	if press_b:
 		if Input.is_action_pressed(my_actions[FORWARD]):
 			if Input.is_action_pressed(my_actions[UP]):
-				if play_animation("Insult"):
-					var audio_name = "InsultPlayer" + str(randi() % 3 + 1)
-					get_node(audio_name).play()
+				trigger_move("Insult")
 			elif Input.is_action_pressed(my_actions[DOWN]):
-				play_animation("Slash")
+				trigger_move("Slash")
 			else:
-				play_animation("Trick")
+				trigger_move("Trick")
 		elif Input.is_action_pressed(my_actions[BACKWARD]):
 			if Input.is_action_pressed(my_actions[UP]):
-				play_animation("Jump")
+				trigger_move("Jump")
 			elif Input.is_action_pressed(my_actions[DOWN]):
-				play_animation("Crouch")
+				trigger_move("Crouch")
 			else:
-				play_animation("Parry")
-	elif Input.is_action_pressed(my_actions[A]):
+				trigger_move("Parry")
+		else:
+			trigger_move("Parry")
+	elif press_a:
 		if Input.is_action_pressed(my_actions[FORWARD]):
 			if Input.is_action_pressed(my_actions[UP]):
-				play_animation("Slap")
+				trigger_move("Slap")
 			elif Input.is_action_pressed(my_actions[DOWN]):
-				play_animation("Kick")
+				trigger_move("Kick")
 			else:
-				play_animation("Punch")
+				if not trigger_move("Punch"):
+					trigger_move("Kick")
 		elif Input.is_action_pressed(my_actions[BACKWARD]):
 			if Input.is_action_pressed(my_actions[UP]):
-				play_animation("Jump")
+				trigger_move("Jump")
 			elif Input.is_action_pressed(my_actions[DOWN]):
-				play_animation("Crouch")
+				trigger_move("Crouch")
 			else:
-				play_animation("Parry")
+				trigger_move("Parry")
+		elif Input.is_action_pressed(my_actions[UP]):
+			trigger_move("Slap")
+		elif Input.is_action_pressed(my_actions[DOWN]):
+			trigger_move("Kick")
+		else:
+			if not trigger_move("Punch"):
+				if not trigger_move("Slap"):
+					trigger_move("Kick")
 
 func _physics_process(delta):
+	if player_number == TWO:
+		ai_config_poll_timer += delta
+		if ai_config_poll_timer >= 0.4:
+			ai_config_poll_timer = 0.0
+			ai_mode = get_active_ai_mode()
+
 	var velocity = Vector2()
 	var retreating = false
 
@@ -228,16 +406,32 @@ func _physics_process(delta):
 			remaining_retreat_distance = 0
 		retreating = true
 
+	var ai_dir = 0
+	if ai_mode != "off":
+		ai_dir = _run_ai(delta)
+
 	if not busy:
-		var my_actions = ui_actions[player_number]
-		if Input.is_action_pressed(my_actions[FORWARD]):
-			velocity.x += forward_speed
-			anim_node.play("Walk_forward")
-		elif Input.is_action_pressed(my_actions[BACKWARD]):
-			velocity.x -= backward_speed
-			anim_node.play("Walk_backward")
+		if last_animation != null and OS.get_ticks_msec() - last_animation_end_time > 1000:
+			animation_repeat_count = 0
+		if ai_mode != "off":
+			if ai_dir > 0:
+				velocity.x += forward_speed
+				anim_node.play("Walk_forward")
+			elif ai_dir < 0:
+				velocity.x -= backward_speed
+				anim_node.play("Walk_backward")
+			else:
+				anim_node.play("Idle")
 		else:
-			anim_node.play("Idle")
+			var my_actions = ui_actions[player_number]
+			if Input.is_action_pressed(my_actions[FORWARD]):
+				velocity.x += forward_speed
+				anim_node.play("Walk_forward")
+			elif Input.is_action_pressed(my_actions[BACKWARD]):
+				velocity.x -= backward_speed
+				anim_node.play("Walk_backward")
+			else:
+				anim_node.play("Idle")
 
 	# while retreating, turn off collision detection with the opponent but not
 	# with the walls, which are layer 9
@@ -277,11 +471,14 @@ func play_animation(anim_name):
 	else:
 		last_animation = anim_name
 		animation_repeat_count = 1
+	anim_token += 1
+	var my_token = anim_token
 	anim_node.play(anim_name)
 	busy = true
 	yield(anim_node, "animation_finished")
-	busy = false
-	last_animation_end_time = OS.get_ticks_msec()
+	if anim_token == my_token:
+		busy = false
+		last_animation_end_time = OS.get_ticks_msec()
 	return true
 
 func _on_opponent_animation_finished(_anim_name):
@@ -348,6 +545,8 @@ func _on_defense_hit(_area_rid, _area, _area_shape_index, _local_shape_index):
 			anim.length = stop_start_frames[0] / FPS
 			yield(anim_node, "animation_finished")
 			anim.length = saved_length
+			if state != PLAYING:
+				return
 
 			play_animation(auto_attack)
 			anim_node.seek(stop_start_frames[1] / FPS)

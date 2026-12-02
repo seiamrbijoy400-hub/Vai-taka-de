@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html xmlns='http://www.w3.org/1999/xhtml' lang='en' xml:lang='en'>
+<head>
+	<meta charset='utf-8' />
+	<meta name='viewport' content='width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover' />
+	<meta name='theme-color' content='#0c0c10' />
+	<meta name='apple-mobile-web-app-capable' content='yes' />
+	<title>DOMESTIQUE BASTON</title>
+	<link rel='icon' type='image/png' href='favicon.png' />
+	<style type='text/css'>
+		* {
+			box-sizing: border-box;
+			-webkit-tap-highlight-color: transparent;
+		}
+
+		html, body {
+			width: 100%;
+			height: 100dvh;
+			overflow: hidden;
+			background-color: #000;
+		}
+
+		body {
+			touch-action: none;
+			margin: 0;
+			border: 0 none;
+			padding: 0;
+			text-align: center;
+			font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+			user-select: none;
+			-webkit-user-select: none;
+		}
+
+		#canvas {
+			display: block;
+			margin: 0;
+			color: white;
+			image-rendering: pixelated;
+			image-rendering: crisp-edges;
+		}
+
+		#canvas:focus {
+			outline: none;
+		}
+
+		.godot {
+			color: #e0e0e0;
+			background-color: #2b2933;
+			border: 1px solid #45434e;
+			box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+		}
+
+		/* Status display */
+		#status {
+			position: fixed;
+			inset: 0;
+			z-index: 40;
+			display: flex;
+			flex-direction: column;
+			gap: 12px;
+			justify-content: center;
+			align-items: center;
+			visibility: hidden;
+			pointer-events: none;
+		}
+
+		#status-label {
+			color: #d8d8e0;
+			font-size: 13px;
+			letter-spacing: 0.04em;
+			visibility: visible;
+		}
+
+		#status-progress {
+			width: min(366px, 72vw);
+			height: 10px;
+			background-color: #25242b;
+			border: 1px solid #444246;
+			padding: 1px;
+			border-radius: 99px;
+			visibility: visible;
+		}
+
+		#status-progress-inner {
+			height: 100%;
+			width: 0;
+			transition: width 0.2s linear;
+			background: linear-gradient(90deg, #d9534f, #ff7043);
+			border-radius: 99px;
+		}
+
+		#status-indeterminate {
+			height: 42px;
+			visibility: visible;
+			position: relative;
+		}
+
+		#status-indeterminate > div {
+			width: 4.5px;
+			height: 0;
+			border-style: solid;
+			border-width: 9px 3px 0 3px;
+			border-color: #444 transparent transparent transparent;
+			transform-origin: center 21px;
+			position: absolute;
+		}
+
+		#status-indeterminate > div:nth-child(1) { transform: rotate( 22.5deg); }
+		#status-indeterminate > div:nth-child(2) { transform: rotate( 67.5deg); }
+		#status-indeterminate > div:nth-child(3) { transform: rotate(112.5deg); }
+		#status-indeterminate > div:nth-child(4) { transform: rotate(157.5deg); }
+		#status-indeterminate > div:nth-child(5) { transform: rotate(202.5deg); }
+		#status-indeterminate > div:nth-child(6) { transform: rotate(247.5deg); }
+		#status-indeterminate > div:nth-child(7) { transform: rotate(292.5deg); }
+		#status-indeterminate > div:nth-child(8) { transform: rotate(337.5deg); }
+
+		#status-notice {
+			margin: 0 24px;
+			line-height: 1.4;
+			visibility: visible;
+			padding: 10px 14px;
+			border-radius: 8px;
+			pointer-events: auto;
+			max-width: 440px;
+		}
+
+		/* Top HUD toolbar */
+		#hud-bar {
+			position: fixed;
+			top: max(8px, env(safe-area-inset-top));
+			right: max(8px, env(safe-area-inset-right));
+			left: max(8px, env(safe-area-inset-left));
+			z-index: 30;
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: flex-end;
+			gap: 6px;
+			pointer-events: none;
+		}
+
+		.hud-btn, .hud-select {
+			pointer-events: auto;
+			background: rgba(18, 18, 24, 0.78);
+			backdrop-filter: blur(6px);
+			-webkit-backdrop-filter: blur(6px);
+			color: #f2f2f5;
+			border: 1px solid rgba(255, 255, 255, 0.22);
+			border-radius: 8px;
+			padding: 6px 10px;
+			font-size: 12px;
+			font-weight: 600;
+			cursor: pointer;
+			outline: none;
+		}
+
+		.hud-btn.active {
+			background: rgba(217, 83, 79, 0.88);
+			border-color: rgba(255, 255, 255, 0.55);
+		}
+
+		#hud-bar.collapsed .hud-extra {
+			display: none !important;
+		}
+
+		#mobile-hint {
+			display: none;
+			position: fixed;
+			left: 50%;
+			transform: translateX(-50%);
+			bottom: calc(150px + env(safe-area-inset-bottom));
+			z-index: 22;
+			background: rgba(14, 14, 20, 0.72);
+			color: rgba(255, 255, 255, 0.82);
+			border: 1px solid rgba(255, 255, 255, 0.16);
+			border-radius: 99px;
+			padding: 4px 12px;
+			font-size: 11px;
+			white-space: nowrap;
+			pointer-events: none;
+		}
+
+		@media (orientation: portrait) {
+			#touch-controls.visible ~ #mobile-hint {
+				display: block;
+			}
+		}
+
+		#btn-lan.connected {
+			background: rgba(46, 125, 50, 0.9);
+			border-color: rgba(165, 214, 167, 0.85);
+		}
+
+		#lan-panel {
+			position: fixed;
+			top: calc(max(8px, env(safe-area-inset-top)) + 40px);
+			right: max(8px, env(safe-area-inset-right));
+			z-index: 36;
+			background: rgba(14, 14, 20, 0.95);
+			backdrop-filter: blur(8px);
+			color: #eee;
+			border: 1px solid rgba(255, 255, 255, 0.25);
+			border-radius: 10px;
+			padding: 12px 14px;
+			font-size: 12px;
+			text-align: left;
+			line-height: 1.45;
+			width: min(330px, calc(100vw - 16px));
+			display: none;
+		}
+
+		#lan-panel h4 {
+			margin: 0 0 8px 0;
+			font-size: 13px;
+			color: #81d4fa;
+		}
+
+		.lan-row {
+			display: flex;
+			gap: 6px;
+			margin-top: 6px;
+			align-items: center;
+		}
+
+		.lan-input {
+			flex: 1;
+			background: rgba(255, 255, 255, 0.1);
+			border: 1px solid rgba(255, 255, 255, 0.28);
+			border-radius: 6px;
+			color: #fff;
+			padding: 6px 8px;
+			font-size: 13px;
+			outline: none;
+			user-select: text;
+			-webkit-user-select: text;
+		}
+
+		.lan-status {
+			margin-top: 8px;
+			padding: 6px 8px;
+			border-radius: 6px;
+			background: rgba(255, 255, 255, 0.06);
+			color: #ffe082;
+			font-size: 11px;
+			word-break: break-all;
+		}
+
+		/* Controls reference panel */
+		#help-panel {
+			position: fixed;
+			top: calc(max(8px, env(safe-area-inset-top)) + 40px);
+			right: max(8px, env(safe-area-inset-right));
+			z-index: 35;
+			background: rgba(14, 14, 20, 0.94);
+			backdrop-filter: blur(8px);
+			color: #eee;
+			border: 1px solid rgba(255, 255, 255, 0.22);
+			border-radius: 10px;
+			padding: 12px 14px;
+			font-size: 12px;
+			text-align: left;
+			line-height: 1.5;
+			width: min(340px, calc(100vw - 16px));
+			max-height: 75dvh;
+			overflow-y: auto;
+			display: none;
+		}
+
+		#help-panel h4 {
+			margin: 0 0 6px 0;
+			font-size: 13px;
+			color: #ff8a80;
+		}
+
+		#help-panel hr {
+			border: 0;
+			border-top: 1px solid rgba(255, 255, 255, 0.14);
+			margin: 7px 0;
+		}
+
+		/* Touch Controls Layer */
+		#touch-controls {
+			position: fixed;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			z-index: 25;
+			display: none;
+			justify-content: space-between;
+			align-items: flex-end;
+			padding: 0 max(14px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-right));
+			pointer-events: none;
+		}
+
+		#touch-controls.visible {
+			display: flex;
+		}
+
+		.pad-side {
+			display: flex;
+			align-items: flex-end;
+			gap: 12px;
+			pointer-events: none;
+		}
+
+		/* 8-Way Virtual Joystick */
+		.stick-base {
+			position: relative;
+			width: 128px;
+			height: 128px;
+			border-radius: 50%;
+			background: rgba(255, 255, 255, 0.09);
+			border: 2px solid rgba(255, 255, 255, 0.26);
+			pointer-events: auto;
+			touch-action: none;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+
+		.stick-cross {
+			position: absolute;
+			inset: 14px;
+			border-radius: 50%;
+			border: 1px dashed rgba(255, 255, 255, 0.18);
+			pointer-events: none;
+		}
+
+		.stick-knob {
+			width: 52px;
+			height: 52px;
+			border-radius: 50%;
+			background: rgba(255, 255, 255, 0.28);
+			border: 2px solid rgba(255, 255, 255, 0.72);
+			box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+			pointer-events: none;
+			transform: translate(0px, 0px);
+			transition: transform 0.04s linear;
+		}
+
+		.stick-base.active .stick-knob {
+			background: rgba(217, 83, 79, 0.75);
+			border-color: #fff;
+		}
+
+		/* Action Buttons */
+		.btn-group {
+			display: grid;
+			grid-template-columns: repeat(2, 56px);
+			grid-template-rows: auto repeat(2, 56px);
+			gap: 8px;
+			pointer-events: auto;
+			touch-action: none;
+		}
+
+		.vbtn {
+			background: rgba(255, 255, 255, 0.14);
+			border: 1.5px solid rgba(255, 255, 255, 0.34);
+			border-radius: 14px;
+			color: #fff;
+			font-weight: 700;
+			font-size: 14px;
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: center;
+			line-height: 1.05;
+			touch-action: none;
+			cursor: pointer;
+		}
+
+		.vbtn small {
+			font-size: 9px;
+			font-weight: 500;
+			opacity: 0.8;
+		}
+
+		.vbtn.primary {
+			background: rgba(217, 83, 79, 0.30);
+			border-color: rgba(255, 138, 128, 0.65);
+		}
+
+		.vbtn.secondary {
+			background: rgba(66, 165, 245, 0.28);
+			border-color: rgba(144, 202, 249, 0.6);
+		}
+
+		.vbtn.mini {
+			height: 34px;
+			font-size: 11px;
+			border-radius: 10px;
+		}
+
+		.vbtn.pressed {
+			background: rgba(255, 112, 67, 0.86) !important;
+			border-color: #fff !important;
+			transform: scale(0.95);
+		}
+
+		/* Compact layout for 2P Split on Tablet or small landscape phones */
+		#touch-controls.split-2p .stick-base {
+			width: 96px;
+			height: 96px;
+		}
+
+		#touch-controls.split-2p .stick-knob {
+			width: 40px;
+			height: 40px;
+		}
+
+		#touch-controls.split-2p .btn-group {
+			grid-template-columns: repeat(2, 44px);
+			grid-template-rows: auto repeat(2, 44px);
+			gap: 5px;
+		}
+
+		@media (max-height: 460px) and (orientation: landscape) {
+			.stick-base {
+				width: 106px;
+				height: 106px;
+			}
+			.stick-knob {
+				width: 44px;
+				height: 44px;
+			}
+			.btn-group {
+				grid-template-columns: repeat(2, 48px);
+				grid-template-rows: auto repeat(2, 48px);
+				gap: 6px;
+			}
+			#touch-controls {
+				opacity: 0.82;
+			}
+		}
+	</style>
+</head>
+<body>
+	<canvas id='canvas' tabindex='0'>
+		HTML5 canvas appears to be unsupported in the current browser.<br />
+		Please try updating or use a different browser.
+	</canvas>
+
+	<div id='status'>
+		<div id='status-label'>Loading DOMESTIQUE BASTON...</div>
+		<div id='status-progress' style='display: none;' oncontextmenu='event.preventDefault();'><div id='status-progress-inner'></div></div>
+		<div id='status-indeterminate' style='display: none;' oncontextmenu='event.preventDefault();'>
+			<div></div><div></div><div></div><div></div>
+			<div></div><div></div><div></div><div></div>
+		</div>
+		<div id='status-notice' class='godot' style='display: none;'></div>
+	</div>
+
+	<div id='hud-bar'>
+		<select id='sel-cpu' class='hud-select hud-extra' title='Opponent Mode'>
+			<option value='normal'>VS CPU: Normal</option>
+			<option value='easy'>VS CPU: Easy</option>
+			<option value='hard'>VS CPU: Hard</option>
+			<option value='off'>2P Local</option>
+		</select>
+		<select id='sel-touch' class='hud-select hud-extra' title='Touch Pad Mode'>
+			<option value='auto'>Touch: Auto</option>
+			<option value='1p'>Touch: 1P Pad</option>
+			<option value='2p'>Touch: 2P Split</option>
+			<option value='off'>Touch: Off</option>
+		</select>
+		<select id='sel-keymap' class='hud-select hud-extra' title='PC Keyboard Layout'>
+			<option value='modern'>Keys: Modern</option>
+			<option value='classic'>Keys: Classic</option>
+		</select>
+		<button id='btn-lan' class='hud-btn hud-extra' type='button'>LAN Play</button>
+		<button id='btn-fullscreen' class='hud-btn hud-extra' type='button'>Fullscreen</button>
+		<button id='btn-help' class='hud-btn hud-extra' type='button'>Controls</button>
+		<button id='btn-collapse' class='hud-btn' type='button' title='Toggle Top Bar'>Hide Bar</button>
+	</div>
+
+	<div id='lan-panel'>
+		<h4>Local Wi-Fi / LAN Play (2 Devices)</h4>
+		<div>Play with a friend on another Phone, Tablet, or PC on the same Wi-Fi network.</div>
+		<div class='lan-row' style='margin-top:8px;'>
+			<button id='btn-lan-host' class='hud-btn active' type='button' style='flex:1;'>Create LAN Room (Host P1)</button>
+		</div>
+		<div class='lan-row'>
+			<input id='lan-code-input' class='lan-input' type='text' inputmode='numeric' maxlength='6' placeholder='Enter 4-digit Room Code' />
+			<button id='btn-lan-join' class='hud-btn' type='button'>Join (P2)</button>
+		</div>
+		<div id='lan-invite-box' class='lan-row' style='display:none;'>
+			<input id='lan-invite-url' class='lan-input' type='text' readonly />
+			<button id='btn-lan-copy' class='hud-btn' type='button'>Copy</button>
+		</div>
+		<div style='margin-top:8px; font-weight:600; font-size:11px; color:#b3e5fc;'>Active LAN Rooms on Wi-Fi:</div>
+		<div id='lan-rooms-list' style='margin-top:4px; display:flex; flex-direction:column; gap:4px; max-height:90px; overflow-y:auto;'></div>
+		<div id='lan-status' class='lan-status'>Not connected. Create a room or join an active room.</div>
+		<div class='lan-row' style='justify-content:flex-end;'>
+			<button id='btn-lan-leave' class='hud-btn' type='button' style='display:none;'>Leave Room</button>
+			<button id='btn-lan-close' class='hud-btn' type='button'>Close</button>
+		</div>
+	</div>
+
+	<div id='help-panel'>
+		<h4>DOMESTIQUE BASTON — How to Play</h4>
+		<div><b>Mode:</b> Switch between <b>VS CPU</b> (Easy/Normal/Hard) and <b>2P Local</b> anytime in the top bar.</div>
+		<hr />
+		<div><b>PC Modern Keys (P1):</b><br />
+			Move: <b>W A S D</b> &nbsp;|&nbsp; Attack (A): <b>J / Space / Enter</b><br />
+			Special / Guard (B): <b>K</b> &nbsp;|&nbsp; X / Y: <b>U / I</b> &nbsp;|&nbsp; Back: <b>Esc</b>
+		</div>
+		<div><b>PC Classic Keys:</b><br />
+			P1: <b>F V C B</b> + <b>D</b>(A) <b>S</b>(B) <b>E</b>(X) <b>R</b>(Y)<br />
+			P2: <b>Arrows</b> + <b>K</b>(A) <b>L</b>(B) <b>O</b>(X) <b>P</b>(Y)
+		</div>
+		<hr />
+		<div><b>Combat Combos (Hold Direction + Press A or B):</b><br />
+			• <b>Fwd + A:</b> Punch &nbsp;|&nbsp; <b>Fwd+Up + A:</b> Slap &nbsp;|&nbsp; <b>Fwd+Down + A:</b> Kick<br />
+			• <b>Fwd + B:</b> Trick &nbsp;|&nbsp; <b>Fwd+Up + B:</b> Insult &nbsp;|&nbsp; <b>Fwd+Down + B:</b> Slash<br />
+			• <b>Back + A/B:</b> Parry &nbsp;|&nbsp; <b>Back+Up:</b> Jump &nbsp;|&nbsp; <b>Back+Down:</b> Crouch
+		</div>
+		<hr />
+		<div><b>Phone / Tablet:</b> Slide the 8-way stick toward any diagonal (e.g. Forward+Up) and tap A or B. Use <b>Touch: 2P Split</b> on tablets for 2-player battles.</div>
+	</div>
+
+	<div id='touch-controls'>
+		<!-- Left Side: P1 8-Way Stick (+ P1 Buttons in 2P Split) -->
+		<div class='pad-side' id='pad-left-cluster'>
+			<div class='stick-base' id='stick-p1' data-player='P1'>
+				<div class='stick-cross'></div>
+				<div class='stick-knob'></div>
+			</div>
+			<div class='btn-group' id='p1-split-btns' style='display:none;'>
+				<button class='vbtn mini' type='button' data-player='P1' data-action='x'>X</button>
+				<button class='vbtn mini' type='button' data-player='P1' data-action='y'>Y</button>
+				<button class='vbtn secondary' type='button' data-player='P1' data-action='b'>B<small>Def</small></button>
+				<button class='vbtn primary' type='button' data-player='P1' data-action='a'>A<small>Atk</small></button>
+			</div>
+		</div>
+
+		<!-- Right Side: P1 Action Buttons (1P mode) OR P2 Stick + Buttons (2P Split) -->
+		<div class='pad-side' id='pad-right-cluster'>
+			<div class='btn-group' id='p1-main-btns'>
+				<button class='vbtn mini' type='button' data-player='P1' data-action='esc'>ESC</button>
+				<button class='vbtn mini' type='button' data-player='P1' data-action='x'>TAG</button>
+				<button class='vbtn secondary' type='button' data-player='P1' data-action='b'>B<small>Guard</small></button>
+				<button class='vbtn primary' type='button' data-player='P1' data-action='a'>A<small>Attack</small></button>
+			</div>
+			<div class='btn-group' id='p2-split-btns' style='display:none;'>
+				<button class='vbtn mini' type='button' data-player='P2' data-action='x'>X</button>
+				<button class='vbtn mini' type='button' data-player='P2' data-action='y'>Y</button>
+				<button class='vbtn secondary' type='button' data-player='P2' data-action='b'>B<small>Guard</small></button>
+				<button class='vbtn primary' type='button' data-player='P2' data-action='a'>A<small>Atk</small></button>
+			</div>
+			<div class='stick-base' id='stick-p2' data-player='P2' style='display:none;'>
+				<div class='stick-cross'></div>
+				<div class='stick-knob'></div>
+			</div>
+		</div>
+	</div>
+	<div id='mobile-hint'>Slide stick + A/B for combos • Tap A = Punch, B = Parry</div>
+
+	<!-- AudioContext tracker to reliably unlock WebAudio on mobile/desktop first gesture -->
+	<script type='text/javascript'>
+		(function() {
+			const trackedContexts = [];
+			const OrigAC = window.AudioContext || window.webkitAudioContext;
+			if (OrigAC) {
+				const WrappedAC = function() {
+					const ctx = new OrigAC(...arguments);
+					trackedContexts.push(ctx);
+					return ctx;
+				};
+				WrappedAC.prototype = OrigAC.prototype;
+				if (window.AudioContext) window.AudioContext = WrappedAC;
+				if (window.webkitAudioContext) window.webkitAudioContext = WrappedAC;
+			}
+			window.__unlockAllAudio = function() {
+				for (let i = 0; i < trackedContexts.length; i++) {
+					const c = trackedContexts[i];
+					if (c && c.state === 'suspended' && typeof c.resume === 'function') {
+						c.resume().catch(function() {});
+					}
+				}
+			};
+		})();
+	</script>
+
+	<script type='text/javascript' src='godot.js'></script>
+	<script type='text/javascript'>//<![CDATA[
+		const STORAGE_KEY = 'db_web_config_v1';
+		function loadWebConfig() {
+			const defaults = { cpuMode: 'normal', touchMode: 'auto', pcKeymap: 'modern' };
+			try {
+				const raw = localStorage.getItem(STORAGE_KEY);
+				if (raw) return Object.assign(defaults, JSON.parse(raw));
+			} catch (_) {}
+			return defaults;
+		}
+		function saveWebConfig(cfg) {
+			try { localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg)); } catch (_) {}
+		}
+
+		window.DB_WEB_CONFIG = loadWebConfig();
+
+		const GODOT_CONFIG = {
+			"args": [],
+			"canvasResizePolicy": 2,
+			"executable": "godot",
+			"experimentalVK": false,
+			"fileSizes": {
+				"godot.wasm": 13790961,
+				"index.pck": 42214672
+			},
+			"focusCanvas": true,
+			"gdnativeLibs": [],
+			"mainPack": "index.pck"
+		};
+
+		var engine = new Engine(GODOT_CONFIG);
+
+		(function() {
+			const INDETERMINATE_STATUS_STEP_MS = 100;
+			var canvas = document.getElementById('canvas');
+			var statusLabel = document.getElementById('status-label');
+			var statusProgress = document.getElementById('status-progress');
+			var statusProgressInner = document.getElementById('status-progress-inner');
+			var statusIndeterminate = document.getElementById('status-indeterminate');
+			var statusNotice = document.getElementById('status-notice');
+
+			var initializing = true;
+			var statusMode = 'hidden';
+			var animationCallbacks = [];
+
+			function animate(time) {
+				animationCallbacks.forEach(callback => callback(time));
+				requestAnimationFrame(animate);
+			}
+			requestAnimationFrame(animate);
+
+			function setStatusMode(mode) {
+				if (statusMode === mode || !initializing) return;
+				[statusProgress, statusIndeterminate, statusNotice].forEach(el => { el.style.display = 'none'; });
+				animationCallbacks = animationCallbacks.filter(v => v !== animateStatusIndeterminate);
+				switch (mode) {
+					case 'progress': statusProgress.style.display = 'block'; break;
+					case 'indeterminate':
+						statusIndeterminate.style.display = 'block';
+						animationCallbacks.push(animateStatusIndeterminate);
+						break;
+					case 'notice': statusNotice.style.display = 'block'; break;
+					case 'hidden':
+						statusLabel.style.display = 'none';
+						break;
+				}
+				statusMode = mode;
+			}
+
+			function animateStatusIndeterminate(ms) {
+				var i = Math.floor(ms / INDETERMINATE_STATUS_STEP_MS % 8);
+				if (statusIndeterminate.children[i].style.borderTopColor === '') {
+					Array.prototype.slice.call(statusIndeterminate.children).forEach(c => { c.style.borderTopColor = ''; });
+					statusIndeterminate.children[i].style.borderTopColor = '#ff7043';
+				}
+			}
+
+			function setStatusNotice(text) {
+				while (statusNotice.lastChild) statusNotice.removeChild(statusNotice.lastChild);
+				text.split('\n').forEach(line => {
+					statusNotice.appendChild(document.createTextNode(line));
+					statusNotice.appendChild(document.createElement('br'));
+				});
+			}
+
+			function displayFailureNotice(err) {
+				var msg = err && err.message ? err.message : String(err);
+				console.error(msg);
+				statusLabel.style.display = 'none';
+				setStatusNotice(msg);
+				setStatusMode('notice');
+				initializing = false;
+			}
+
+			if (!Engine.isWebGLAvailable()) {
+				displayFailureNotice('WebGL is not available in this browser.');
+			} else {
+				setStatusMode('indeterminate');
+				engine.startGame({
+					'onProgress': function (current, total) {
+						if (total > 0) {
+							var pct = Math.min(100, Math.round(current / total * 100));
+							statusProgressInner.style.width = pct + '%';
+							statusLabel.textContent = 'Loading DOMESTIQUE BASTON... ' + pct + '%';
+							setStatusMode('progress');
+							if (current === total) {
+								setTimeout(() => { setStatusMode('indeterminate'); }, 400);
+							}
+						} else {
+							setStatusMode('indeterminate');
+						}
+					},
+				}).then(() => {
+					setStatusMode('hidden');
+					initializing = false;
+					canvas.focus();
+				}, displayFailureNotice);
+			}
+
+			// ---------- Input Mapping & Virtual Touch Controls ----------
+			const KEY_MAPS = {
+				P1: {
+					left:  { key: 'c', code: 'KeyC', keyCode: 67 },
+					right: { key: 'b', code: 'KeyB', keyCode: 66 },
+					up:    { key: 'f', code: 'KeyF', keyCode: 70 },
+					down:  { key: 'v', code: 'KeyV', keyCode: 86 },
+					a:     { key: 'd', code: 'KeyD', keyCode: 68 },
+					b:     { key: 's', code: 'KeyS', keyCode: 83 },
+					x:     { key: 'e', code: 'KeyE', keyCode: 69 },
+					y:     { key: 'r', code: 'KeyR', keyCode: 82 },
+					esc:   { key: 'Escape', code: 'Escape', keyCode: 27 }
+				},
+				P2: {
+					left:  { key: 'ArrowLeft',  code: 'ArrowLeft',  keyCode: 37 },
+					right: { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
+					up:    { key: 'ArrowUp',    code: 'ArrowUp',    keyCode: 38 },
+					down:  { key: 'ArrowDown',  code: 'ArrowDown',  keyCode: 40 },
+					a:     { key: 'k', code: 'KeyK', keyCode: 75 },
+					b:     { key: 'l', code: 'KeyL', keyCode: 76 },
+					x:     { key: 'o', code: 'KeyO', keyCode: 79 },
+					y:     { key: 'p', code: 'KeyP', keyCode: 80 },
+					esc:   { key: 'Escape', code: 'Escape', keyCode: 27 }
+				}
+			};
+
+			// Remap WASD+JKUI+Space -> P1 classic keys when pcKeymap === 'modern'
+			const MODERN_REMAP = {
+				KeyW: { key: 'f', code: 'KeyF', keyCode: 70 },
+				KeyS: { key: 'v', code: 'KeyV', keyCode: 86 },
+				KeyA: { key: 'c', code: 'KeyC', keyCode: 67 },
+				KeyD: { key: 'b', code: 'KeyB', keyCode: 66 },
+				KeyJ: { key: 'd', code: 'KeyD', keyCode: 68 },
+				Space: { key: 'd', code: 'KeyD', keyCode: 68 },
+				KeyK: { key: 's', code: 'KeyS', keyCode: 83 },
+				KeyU: { key: 'e', code: 'KeyE', keyCode: 69 },
+				KeyI: { key: 'r', code: 'KeyR', keyCode: 82 }
+			};
+
+			const heldKeys = new Map(); // "player:action" -> { key, code, keyCode }
+			const pendingReleaseTimers = new Map(); // "player:action" -> timeoutId
+			const remappedPhysicalHeld = new Map(); // physicalCode -> mapped
+
+			// ---------- Local LAN WebSocket Relay Client ----------
+			const DB_LAN_IMPL = (function() {
+				let ws = null;
+				let role = 'none'; // 'none' | 'host' | 'client'
+				let room = '';
+				let peerConnected = false;
+				let pingMs = null;
+				let pingTimer = null;
+				const remoteInputQueue = [];
+				let pendingSceneJson = '';
+				let latestStateJson = '';
+				let onStatusChange = null;
+				let onMatchScene = null;
+
+				function notify(text, connected) {
+					if (onStatusChange) onStatusChange({ role, room, peerConnected, pingMs, text, connected: !!connected });
+				}
+
+				function startPingLoop() {
+					if (pingTimer) clearInterval(pingTimer);
+					pingTimer = setInterval(function() {
+						if (ws && ws.readyState === WebSocket.OPEN && role !== 'none') {
+							sendRaw({ type: 'ping', t: Date.now() });
+						}
+					}, 3000);
+				}
+
+				function ensureSocket(cb) {
+					if (ws && ws.readyState === WebSocket.OPEN) { cb(); return; }
+					if (ws && ws.readyState === WebSocket.CONNECTING) {
+						ws.addEventListener('open', cb, { once: true });
+						return;
+					}
+					const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+					ws = new WebSocket(proto + '//' + location.host + '/ws');
+					ws.addEventListener('open', function() {
+						startPingLoop();
+						cb();
+					}, { once: true });
+					ws.addEventListener('message', function(ev) {
+						let msg;
+						try { msg = JSON.parse(ev.data); } catch (_) { return; }
+						if (!msg || !msg.type) return;
+						if (msg.type === 'pong') {
+							if (msg.t) {
+								pingMs = Math.max(1, Date.now() - Number(msg.t));
+								if (role !== 'none') notify(document.getElementById('lan-status').textContent, true);
+							}
+						} else if (msg.type === 'created') {
+							role = 'host';
+							room = msg.room || '';
+							peerConnected = false;
+							notify('Room #' + room + ' created! Waiting for friend to join...', true);
+						} else if (msg.type === 'joined') {
+							role = 'client';
+							room = msg.room || '';
+							peerConnected = true;
+							notify('Joined Room #' + room + ' as P2! Syncing with Host...', true);
+						} else if (msg.type === 'peer_joined') {
+							peerConnected = true;
+							notify('Friend joined Room #' + room + '! Pick fighters & press FIGHT!', true);
+						} else if (msg.type === 'peer_left') {
+							peerConnected = false;
+							if (role === 'client') {
+								role = 'none';
+								room = '';
+								notify('Host closed the room.', false);
+							} else {
+								notify('Friend left Room #' + room + '. Waiting for reconnect...', true);
+							}
+						} else if (msg.type === 'error') {
+							role = 'none';
+							room = '';
+							peerConnected = false;
+							notify('Error: ' + (msg.msg || 'Unable to connect'), false);
+						} else if (msg.type === 'input' && role === 'host') {
+							if (remoteInputQueue.length < 64) {
+								remoteInputQueue.push({ a: msg.a, p: !!msg.p });
+							}
+						} else if (msg.type === 'scene' && role === 'client') {
+							const data = msg.data || {};
+							pendingSceneJson = JSON.stringify(data);
+							if (onMatchScene) onMatchScene(data);
+						} else if (msg.type === 'state' && role === 'client') {
+							latestStateJson = JSON.stringify(msg.data || {});
+						}
+					});
+					ws.addEventListener('close', function() {
+						if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+						if (role !== 'none') {
+							role = 'none';
+							room = '';
+							peerConnected = false;
+							pingMs = null;
+							notify('Disconnected from LAN server.', false);
+						}
+					});
+				}
+
+				function sendRaw(obj) {
+					if (ws && ws.readyState === WebSocket.OPEN) {
+						ws.send(JSON.stringify(obj));
+					}
+				}
+
+				return {
+					setListener: function(fn) { onStatusChange = fn; },
+					setSceneListener: function(fn) { onMatchScene = fn; },
+					getRole: function() { return role; },
+					getRoom: function() { return room; },
+					isPeerConnected: function() { return peerConnected; },
+					createRoom: function() {
+						notify('Creating room...', false);
+						ensureSocket(function() { sendRaw({ type: 'create' }); });
+					},
+					joinRoom: function(code) {
+						const clean = String(code || '').trim();
+						if (!clean) { notify('Please enter a 4-digit room code.', false); return; }
+						notify('Joining room #' + clean + '...', false);
+						ensureSocket(function() { sendRaw({ type: 'join', room: clean }); });
+					},
+					leaveRoom: function() {
+						sendRaw({ type: 'leave' });
+						role = 'none';
+						room = '';
+						peerConnected = false;
+						pingMs = null;
+						remoteInputQueue.length = 0;
+						pendingSceneJson = '';
+						latestStateJson = '';
+						notify('Left LAN room.', false);
+					},
+					sendInput: function(action, pressed) {
+						if (role === 'client') sendRaw({ type: 'input', a: action, p: !!pressed });
+					},
+					sendScene: function(data) {
+						if (role === 'host') {
+							sendRaw({ type: 'scene', data: data });
+							if (onMatchScene) onMatchScene(data || {});
+						}
+					},
+					sendState: function(data) {
+						if (role === 'host' && peerConnected) sendRaw({ type: 'state', data: data });
+					},
+					drainRemoteInputs: function() {
+						if (remoteInputQueue.length === 0) return '';
+						const copy = remoteInputQueue.splice(0, remoteInputQueue.length);
+						return JSON.stringify(copy);
+					},
+					consumePendingScene: function() {
+						if (!pendingSceneJson) return '';
+						const out = pendingSceneJson;
+						pendingSceneJson = '';
+						return out;
+					},
+					consumeLatestState: function() {
+						if (!latestStateJson) return '';
+						const out = latestStateJson;
+						latestStateJson = '';
+						return out;
+					}
+				};
+			})();
+			window.DB_LAN = DB_LAN_IMPL;
+
+			function sendCanvasKey(type, mapping) {
+				if (!mapping) return;
+				const evt = new KeyboardEvent(type, {
+					key: mapping.key,
+					code: mapping.code,
+					keyCode: mapping.keyCode || 0,
+					which: mapping.keyCode || 0,
+					repeat: false,
+					bubbles: true,
+					cancelable: true
+				});
+				evt.__syntheticDB = true;
+				canvas.dispatchEvent(evt);
+			}
+
+			function setVirtualKeyState(player, action, pressed) {
+				if (DB_LAN_IMPL.getRole() === 'client' && action !== 'esc') {
+					const kLan = 'LAN:' + action;
+					if (pendingReleaseTimers.has(kLan)) {
+						clearTimeout(pendingReleaseTimers.get(kLan));
+						pendingReleaseTimers.delete(kLan);
+						if (pressed && heldKeys.has(kLan)) {
+							heldKeys.delete(kLan);
+							DB_LAN_IMPL.sendInput('P2_' + action, false);
+						}
+					}
+					const wasHeld = heldKeys.has(kLan);
+					if (pressed && !wasHeld) {
+						heldKeys.set(kLan, true);
+						DB_LAN_IMPL.sendInput('P2_' + action, true);
+					} else if (!pressed && wasHeld) {
+						heldKeys.delete(kLan);
+						DB_LAN_IMPL.sendInput('P2_' + action, false);
+					}
+					return;
+				}
+				const k = player + ':' + action;
+				if (pendingReleaseTimers.has(k)) {
+					clearTimeout(pendingReleaseTimers.get(k));
+					pendingReleaseTimers.delete(k);
+					if (pressed && heldKeys.has(k)) {
+						const prev = heldKeys.get(k);
+						heldKeys.delete(k);
+						sendCanvasKey('keyup', prev);
+					}
+				}
+				const isHeld = heldKeys.has(k);
+				if (pressed && !isHeld) {
+					const mapping = KEY_MAPS[player][action];
+					heldKeys.set(k, mapping);
+					sendCanvasKey('keydown', mapping);
+				} else if (!pressed && isHeld) {
+					const mapping = heldKeys.get(k);
+					heldKeys.delete(k);
+					sendCanvasKey('keyup', mapping);
+				}
+			}
+
+			function releaseAllHeldKeys() {
+				pendingReleaseTimers.forEach(function(tid) { clearTimeout(tid); });
+				pendingReleaseTimers.clear();
+				heldKeys.forEach(function(val, key) {
+					if (typeof key === 'string' && key.indexOf('LAN:') === 0) {
+						DB_LAN_IMPL.sendInput('P2_' + key.slice(4), false);
+					} else {
+						sendCanvasKey('keyup', val);
+					}
+				});
+				heldKeys.clear();
+				remappedPhysicalHeld.forEach(function(val, codeKey) {
+					if (typeof val === 'string') {
+						DB_LAN_IMPL.sendInput(val, false);
+					} else {
+						sendCanvasKey('keyup', val);
+					}
+				});
+				remappedPhysicalHeld.clear();
+				document.querySelectorAll('.vbtn.pressed').forEach(el => el.classList.remove('pressed'));
+				document.querySelectorAll('.stick-base').forEach(resetStickVisual);
+			}
+
+			window.addEventListener('blur', releaseAllHeldKeys);
+			document.addEventListener('visibilitychange', function() {
+				if (document.hidden) releaseAllHeldKeys();
+			});
+
+			const LAN_KEY_TO_P2_ACTION = {
+				KeyW: 'P2_up', KeyF: 'P2_up', ArrowUp: 'P2_up',
+				KeyS: 'P2_down', KeyV: 'P2_down', ArrowDown: 'P2_down',
+				KeyA: 'P2_left', KeyC: 'P2_left', ArrowLeft: 'P2_left',
+				KeyD: 'P2_right', KeyB: 'P2_right', ArrowRight: 'P2_right',
+				KeyJ: 'P2_a', Space: 'P2_a', Enter: 'P2_a', KeyK: 'P2_b',
+				KeyL: 'P2_b', KeyU: 'P2_x', KeyI: 'P2_y', KeyO: 'P2_x', KeyP: 'P2_y'
+			};
+
+			// Modern PC key remapping + LAN Guest input forwarding on capture phase
+			function handlePhysicalKey(e, isDown) {
+				if (e.__syntheticDB) return;
+				if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'SELECT')) {
+					return;
+				}
+				window.__unlockAllAudio();
+				if (e.altKey || e.ctrlKey || e.metaKey) return;
+
+				if (DB_LAN_IMPL.getRole() === 'client') {
+					const p2Act = LAN_KEY_TO_P2_ACTION[e.code];
+					if (!p2Act) return;
+					e.preventDefault();
+					e.stopImmediatePropagation();
+					if (isDown) {
+						if (!e.repeat && !remappedPhysicalHeld.has(e.code)) {
+							remappedPhysicalHeld.set(e.code, p2Act);
+							DB_LAN_IMPL.sendInput(p2Act, true);
+						}
+					} else {
+						remappedPhysicalHeld.delete(e.code);
+						DB_LAN_IMPL.sendInput(p2Act, false);
+					}
+					return;
+				}
+
+				if (window.DB_WEB_CONFIG.pcKeymap !== 'modern') return;
+				const mapped = MODERN_REMAP[e.code];
+				if (!mapped) return;
+				e.preventDefault();
+				e.stopImmediatePropagation();
+				if (isDown) {
+					if (!e.repeat && !remappedPhysicalHeld.has(e.code)) {
+						remappedPhysicalHeld.set(e.code, mapped);
+						sendCanvasKey('keydown', mapped);
+					}
+				} else {
+					const prev = remappedPhysicalHeld.get(e.code) || mapped;
+					remappedPhysicalHeld.delete(e.code);
+					sendCanvasKey('keyup', prev);
+				}
+			}
+			canvas.addEventListener('keydown', e => handlePhysicalKey(e, true), true);
+			canvas.addEventListener('keyup', e => handlePhysicalKey(e, false), true);
+
+			// Unlock audio & keep canvas focused when clicking page
+			document.addEventListener('pointerdown', function(e) {
+				window.__unlockAllAudio();
+				if (!e.target.closest('#hud-bar, #help-panel, #lan-panel, #touch-controls')) {
+					canvas.focus();
+				}
+			}, true);
+
+			// ---------- 8-Way Virtual Joystick Logic ----------
+			function resetStickVisual(stickEl) {
+				stickEl.classList.remove('active');
+				const knob = stickEl.querySelector('.stick-knob');
+				if (knob) knob.style.transform = 'translate(0px, 0px)';
+			}
+
+			function attachStick(stickEl) {
+				const player = stickEl.getAttribute('data-player');
+				const knob = stickEl.querySelector('.stick-knob');
+				let activePid = null;
+
+				function updateFromEvent(e) {
+					const rect = stickEl.getBoundingClientRect();
+					const cx = rect.left + rect.width / 2;
+					const cy = rect.top + rect.height / 2;
+					const maxR = rect.width * 0.36;
+					let dx = e.clientX - cx;
+					let dy = e.clientY - cy;
+					const dist = Math.hypot(dx, dy);
+
+					if (dist > maxR) {
+						dx = (dx / dist) * maxR;
+						dy = (dy / dist) * maxR;
+					}
+					knob.style.transform = 'translate(' + dx.toFixed(1) + 'px, ' + dy.toFixed(1) + 'px)';
+
+					const deadzone = rect.width * 0.14;
+					if (dist < deadzone) {
+						['left', 'right', 'up', 'down'].forEach(d => setVirtualKeyState(player, d, false));
+						return;
+					}
+					const angle = Math.atan2(dy, dx) * (180 / Math.PI); // -180..180
+					const right = angle > -67.5 && angle < 67.5;
+					const down  = angle > 22.5 && angle < 157.5;
+					const left  = angle > 112.5 || angle < -112.5;
+					const up    = angle < -22.5 && angle > -157.5;
+
+					setVirtualKeyState(player, 'left', left);
+					setVirtualKeyState(player, 'right', right);
+					setVirtualKeyState(player, 'up', up);
+					setVirtualKeyState(player, 'down', down);
+				}
+
+				stickEl.addEventListener('pointerdown', function(e) {
+					e.preventDefault();
+					window.__unlockAllAudio();
+					if (activePid !== null) return;
+					activePid = e.pointerId;
+					stickEl.setPointerCapture(e.pointerId);
+					stickEl.classList.add('active');
+					canvas.focus();
+					updateFromEvent(e);
+				});
+
+				stickEl.addEventListener('pointermove', function(e) {
+					if (e.pointerId !== activePid) return;
+					e.preventDefault();
+					updateFromEvent(e);
+				});
+
+				function endStick(e) {
+					if (e.pointerId !== activePid) return;
+					activePid = null;
+					resetStickVisual(stickEl);
+					['left', 'right', 'up', 'down'].forEach(d => setVirtualKeyState(player, d, false));
+				}
+
+				stickEl.addEventListener('pointerup', endStick);
+				stickEl.addEventListener('pointercancel', endStick);
+			}
+
+			attachStick(document.getElementById('stick-p1'));
+			attachStick(document.getElementById('stick-p2'));
+
+			// Touch Action Buttons (with 90ms min hold so fast taps always register in Godot)
+			const buttonPointers = new Map();
+			document.querySelectorAll('#touch-controls .vbtn').forEach(function(btn) {
+				const player = btn.getAttribute('data-player');
+				const action = btn.getAttribute('data-action');
+				btn.addEventListener('pointerdown', function(e) {
+					e.preventDefault();
+					window.__unlockAllAudio();
+					try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+					buttonPointers.set(e.pointerId, { btn, player, action, downAt: performance.now() });
+					btn.classList.add('pressed');
+					setVirtualKeyState(player, action, true);
+					if (canvas.focus) canvas.focus({ preventScroll: true });
+				});
+				function release(e) {
+					const info = buttonPointers.get(e.pointerId);
+					if (!info) return;
+					buttonPointers.delete(e.pointerId);
+					const elapsed = performance.now() - info.downAt;
+					const waitMs = Math.max(0, 90 - elapsed);
+					const k = info.player + ':' + info.action;
+					if (waitMs > 0) {
+						const tid = setTimeout(function() {
+							pendingReleaseTimers.delete(k);
+							info.btn.classList.remove('pressed');
+							setVirtualKeyState(info.player, info.action, false);
+						}, waitMs);
+						pendingReleaseTimers.set(k, tid);
+					} else {
+						info.btn.classList.remove('pressed');
+						setVirtualKeyState(info.player, info.action, false);
+					}
+				}
+				btn.addEventListener('pointerup', release);
+				btn.addEventListener('pointercancel', release);
+			});
+
+			// ---------- HUD Controls & Settings ----------
+			var hudBar = document.getElementById('hud-bar');
+			var btnCollapse = document.getElementById('btn-collapse');
+			var selCpu = document.getElementById('sel-cpu');
+
+			window.DB_SYNC_CPU_MODE = function(mode) {
+				if (['off', 'easy', 'normal', 'hard'].indexOf(mode) !== -1) {
+					window.DB_WEB_CONFIG.cpuMode = mode;
+					selCpu.value = mode;
+					saveWebConfig(window.DB_WEB_CONFIG);
+				}
+			};
+
+			btnCollapse.addEventListener('click', function() {
+				var collapsed = hudBar.classList.toggle('collapsed');
+				btnCollapse.textContent = collapsed ? 'Menu' : 'Hide Bar';
+				if (collapsed) {
+					helpPanel.style.display = 'none';
+					lanPanel.style.display = 'none';
+					btnHelp.classList.remove('active');
+					btnLan.classList.remove('active');
+				}
+				btnCollapse.blur();
+				canvas.focus();
+			});
+			var selTouch = document.getElementById('sel-touch');
+			var selKeymap = document.getElementById('sel-keymap');
+			var btnFullscreen = document.getElementById('btn-fullscreen');
+			var btnHelp = document.getElementById('btn-help');
+			var helpPanel = document.getElementById('help-panel');
+			var touchControls = document.getElementById('touch-controls');
+			var p1MainBtns = document.getElementById('p1-main-btns');
+			var p1SplitBtns = document.getElementById('p1-split-btns');
+			var p2SplitBtns = document.getElementById('p2-split-btns');
+			var stickP2 = document.getElementById('stick-p2');
+
+			function isTouchDevice() {
+				return (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
+			}
+
+			function applyTouchLayout() {
+				releaseAllHeldKeys();
+				var mode = window.DB_WEB_CONFIG.touchMode;
+				var effective = mode === 'auto' ? (isTouchDevice() ? '1p' : 'off') : mode;
+				touchControls.classList.toggle('visible', effective !== 'off');
+				touchControls.classList.toggle('split-2p', effective === '2p');
+				p1MainBtns.style.display = effective === '1p' ? 'grid' : 'none';
+				p1SplitBtns.style.display = effective === '2p' ? 'grid' : 'none';
+				p2SplitBtns.style.display = effective === '2p' ? 'grid' : 'none';
+				stickP2.style.display = effective === '2p' ? 'flex' : 'none';
+			}
+
+			selCpu.value = window.DB_WEB_CONFIG.cpuMode;
+			selTouch.value = window.DB_WEB_CONFIG.touchMode;
+			selKeymap.value = window.DB_WEB_CONFIG.pcKeymap;
+			applyTouchLayout();
+
+			selCpu.addEventListener('change', function() {
+				window.DB_WEB_CONFIG.cpuMode = selCpu.value;
+				saveWebConfig(window.DB_WEB_CONFIG);
+				selCpu.blur();
+				canvas.focus();
+			});
+
+			selTouch.addEventListener('change', function() {
+				window.DB_WEB_CONFIG.touchMode = selTouch.value;
+				saveWebConfig(window.DB_WEB_CONFIG);
+				applyTouchLayout();
+				selTouch.blur();
+				canvas.focus();
+			});
+
+			selKeymap.addEventListener('change', function() {
+				releaseAllHeldKeys();
+				window.DB_WEB_CONFIG.pcKeymap = selKeymap.value;
+				saveWebConfig(window.DB_WEB_CONFIG);
+				selKeymap.blur();
+				canvas.focus();
+			});
+
+			btnFullscreen.addEventListener('click', function() {
+				var root = document.documentElement;
+				if (!document.fullscreenElement) {
+					if (root.requestFullscreen) root.requestFullscreen().catch(function() {});
+				} else {
+					if (document.exitFullscreen) document.exitFullscreen().catch(function() {});
+				}
+				btnFullscreen.blur();
+				canvas.focus();
+			});
+
+			btnHelp.addEventListener('click', function() {
+				var open = helpPanel.style.display === 'block';
+				helpPanel.style.display = open ? 'none' : 'block';
+				if (!open) lanPanel.style.display = 'none';
+				btnHelp.classList.toggle('active', !open);
+				btnLan.classList.remove('active');
+				btnHelp.blur();
+				canvas.focus();
+			});
+
+			// ---------- LAN Panel Wiring ----------
+			var btnLan = document.getElementById('btn-lan');
+			var lanPanel = document.getElementById('lan-panel');
+			var btnLanHost = document.getElementById('btn-lan-host');
+			var btnLanJoin = document.getElementById('btn-lan-join');
+			var lanCodeInput = document.getElementById('lan-code-input');
+			var lanInviteBox = document.getElementById('lan-invite-box');
+			var lanInviteUrl = document.getElementById('lan-invite-url');
+			var btnLanCopy = document.getElementById('btn-lan-copy');
+			var lanStatus = document.getElementById('lan-status');
+			var lanRoomsList = document.getElementById('lan-rooms-list');
+			var btnLanLeave = document.getElementById('btn-lan-leave');
+			var btnLanClose = document.getElementById('btn-lan-close');
+			var lastInviteRoom = '';
+			var roomsPollTimer = null;
+
+			function updateLanInvite(roomCode) {
+				if (!roomCode) {
+					lastInviteRoom = '';
+					lanInviteBox.style.display = 'none';
+					return;
+				}
+				if (roomCode === lastInviteRoom) return;
+				lastInviteRoom = roomCode;
+				fetch('/lan-info').then(r => r.json()).then(function(info) {
+					var host = (info && info.ips && info.ips.length > 0) ? (info.ips[0] + ':' + info.port) : location.host;
+					lanInviteUrl.value = location.protocol + '//' + host + '/?join=' + roomCode;
+					lanInviteBox.style.display = 'flex';
+				}).catch(function() {
+					lanInviteUrl.value = location.origin + '/?join=' + roomCode;
+					lanInviteBox.style.display = 'flex';
+				});
+			}
+
+			function refreshLanRooms() {
+				if (lanPanel.style.display !== 'block') return;
+				fetch('/lan-rooms').then(r => r.json()).then(function(data) {
+					var rooms = (data && data.rooms) ? data.rooms : [];
+					lanRoomsList.innerHTML = '';
+					if (rooms.length === 0) {
+						var empty = document.createElement('div');
+						empty.style.cssText = 'color:#999;font-size:11px;padding:3px 0;';
+						empty.textContent = 'No active rooms yet — click Create LAN Room above.';
+						lanRoomsList.appendChild(empty);
+						return;
+					}
+					rooms.forEach(function(r) {
+						var row = document.createElement('div');
+						row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,0.06);padding:4px 8px;border-radius:6px;';
+						var label = document.createElement('span');
+						label.textContent = 'Room #' + r.room + (r.full ? ' (Full)' : ' (Open)');
+						row.appendChild(label);
+						if (!r.full && DB_LAN_IMPL.getRoom() !== r.room) {
+							var jb = document.createElement('button');
+							jb.className = 'hud-btn active';
+							jb.type = 'button';
+							jb.style.padding = '3px 8px';
+							jb.textContent = 'Join';
+							jb.addEventListener('click', function() {
+								lanCodeInput.value = r.room;
+								DB_LAN_IMPL.joinRoom(r.room);
+							});
+							row.appendChild(jb);
+						}
+						lanRoomsList.appendChild(row);
+					});
+				}).catch(function() {});
+			}
+
+			function closeLanPanel() {
+				lanPanel.style.display = 'none';
+				btnLan.classList.remove('active');
+				if (roomsPollTimer) { clearInterval(roomsPollTimer); roomsPollTimer = null; }
+				canvas.focus();
+			}
+
+			DB_LAN_IMPL.setSceneListener(function(data) {
+				if (data && data.scene === 'fight') {
+					closeLanPanel();
+				}
+			});
+
+			DB_LAN_IMPL.setListener(function(st) {
+				lanStatus.textContent = st.text;
+				btnLan.classList.toggle('connected', st.connected);
+				btnLanLeave.style.display = st.role !== 'none' ? 'inline-block' : 'none';
+				var pingSuffix = st.pingMs ? (' • ' + st.pingMs + 'ms') : '';
+				if (st.role === 'host') {
+					btnLan.textContent = (st.peerConnected ? ('LAN: #' + st.room + ' (P2 Ready)') : ('LAN: #' + st.room)) + pingSuffix;
+					updateLanInvite(st.room);
+				} else if (st.role === 'client') {
+					btnLan.textContent = 'LAN: Guest #' + st.room + pingSuffix;
+					updateLanInvite('');
+				} else {
+					btnLan.textContent = 'LAN Play';
+					updateLanInvite('');
+				}
+				refreshLanRooms();
+			});
+
+			btnLan.addEventListener('click', function() {
+				var open = lanPanel.style.display === 'block';
+				if (open) {
+					closeLanPanel();
+				} else {
+					lanPanel.style.display = 'block';
+					helpPanel.style.display = 'none';
+					btnHelp.classList.remove('active');
+					btnLan.classList.add('active');
+					refreshLanRooms();
+					if (roomsPollTimer) clearInterval(roomsPollTimer);
+					roomsPollTimer = setInterval(refreshLanRooms, 2000);
+				}
+				btnLan.blur();
+			});
+
+			btnLanClose.addEventListener('click', closeLanPanel);
+
+			btnLanHost.addEventListener('click', function() {
+				DB_LAN_IMPL.createRoom();
+				btnLanHost.blur();
+			});
+
+			btnLanJoin.addEventListener('click', function() {
+				DB_LAN_IMPL.joinRoom(lanCodeInput.value);
+				btnLanJoin.blur();
+			});
+
+			lanCodeInput.addEventListener('keydown', function(e) {
+				if (e.key === 'Enter') {
+					e.preventDefault();
+					DB_LAN_IMPL.joinRoom(lanCodeInput.value);
+				}
+			});
+
+			btnLanLeave.addEventListener('click', function() {
+				DB_LAN_IMPL.leaveRoom();
+				btnLanLeave.blur();
+				canvas.focus();
+			});
+
+			btnLanCopy.addEventListener('click', function() {
+				lanInviteUrl.select();
+				if (navigator.clipboard && navigator.clipboard.writeText) {
+					navigator.clipboard.writeText(lanInviteUrl.value).catch(function() {});
+				} else {
+					try { document.execCommand('copy'); } catch (_) {}
+				}
+				btnLanCopy.textContent = 'Copied!';
+				setTimeout(function() { btnLanCopy.textContent = 'Copy'; }, 1500);
+			});
+
+			// Auto-join if opened with ?join=XXXX
+			(function() {
+				try {
+					var q = new URLSearchParams(location.search);
+					var joinCode = q.get('join');
+					if (joinCode) {
+						lanCodeInput.value = joinCode;
+						lanPanel.style.display = 'block';
+						btnLan.classList.add('active');
+						DB_LAN_IMPL.joinRoom(joinCode);
+					}
+				} catch (_) {}
+			})();
+		})();
+	//]]></script>
+</body>
+</html>

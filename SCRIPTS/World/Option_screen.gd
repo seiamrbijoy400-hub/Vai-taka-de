@@ -1,175 +1,142 @@
 extends Control
 
-
-# Navigation
-var previous_vpos := 0
 var current_vpos := 0
-var previous_hpos := 0
-var current_hpos := 0
-
-var previous_node := ""
-var current_node := "0_0"
-
-#var line_name = ""
-var concerned_bus
-
+var current_hpos := 2
 var ignore_input = false
 
+var level_buttons = [] # 3x4 grid
+var back_btn = null
+
 func _ready():
-	get_node("0_" + str(PreloadScript01.commentaires)).modulate = PreloadScript01.VIOLET
-	if get_node("0_0").modulate == Color(1,1,1):
-		get_node("0_0").modulate = PreloadScript01.BLACK
-	else:
-		get_node("0_0").modulate = PreloadScript01.HALF
-	get_node("1_" + str(PreloadScript01.bruitages)).modulate = PreloadScript01.VIOLET
-	get_node("2_" + str(PreloadScript01.musique)).modulate = PreloadScript01.VIOLET
+	rect_size = Vector2(305, 111)
+	var parent_node = get_parent()
+	if parent_node.has_node("OptionsOFF"):
+		parent_node.get_node("OptionsOFF").texture = load("res://ASSETS/GRAPHICS/MISCS/FOND.png")
+
+	for r in range(3):
+		for c in range(4):
+			var n = get_node_or_null(str(r) + "_" + str(c))
+			if n:
+				n.visible = false
+
+	PreloadScript01.make_box(self, Vector2(24, 6), Vector2(257, 99), Color(0.06, 0.05, 0.10, 0.90), Color(0.75, 0.58, 0.35, 0.95))
+	PreloadScript01.make_label(self, "AUDIO OPTIONS", Vector2(28, 9), Vector2(249, 12), Color(1.0, 0.86, 0.45, 1.0), Label.ALIGN_CENTER, 0.5)
+
+	var row_names = ["COMMENTARY", "SOUND FX", "MUSIC"]
+	var col_names = ["OFF", "LOW", "MED", "MAX"]
+
+	for r in range(3):
+		var y = 26 + r * 19
+		PreloadScript01.make_label(self, row_names[r], Vector2(32, y), Vector2(88, 14), Color(0.92, 0.92, 0.98, 1.0), Label.ALIGN_LEFT, 0.5)
+		var row_btns = []
+		for c in range(4):
+			var x = 124 + c * 37
+			var btn = PreloadScript01.make_button(self, col_names[c], Vector2(x, y), Vector2(34, 14), self, "_on_level_clicked", [r, c], 0.45)
+			row_btns.append(btn)
+		level_buttons.append(row_btns)
+
+	back_btn = PreloadScript01.make_button(self, "BACK TO MENU", Vector2(96, 85), Vector2(113, 14), self, "_on_back_pressed", [], 0.5)
+	current_hpos = PreloadScript01.commentaires
+	_refresh_ui()
+
+func _get_saved_level(row):
+	if row == 0:
+		return PreloadScript01.commentaires
+	elif row == 1:
+		return PreloadScript01.bruitages
+	return PreloadScript01.musique
+
+func _refresh_ui():
+	for r in range(3):
+		var saved = _get_saved_level(r)
+		for c in range(4):
+			var btn = level_buttons[r][c]
+			var is_cursor = (r == current_vpos and c == current_hpos)
+			var is_active = (c == saved)
+			if is_cursor:
+				PreloadScript01.set_button_selected(btn, true)
+			elif is_active:
+				btn.add_stylebox_override("normal", PreloadScript01._make_btn_style(Color(0.22, 0.46, 0.30, 0.92), Color(0.55, 0.95, 0.65, 0.95)))
+				btn.add_color_override("font_color", Color(0.9, 1.0, 0.9, 1.0))
+			else:
+				PreloadScript01.set_button_selected(btn, false)
+	PreloadScript01.set_button_selected(back_btn, current_vpos == 3)
+
+func _on_level_clicked(r, c):
+	if ignore_input:
+		return
+	current_vpos = r
+	current_hpos = c
+	_apply_level(r, c)
+	_refresh_ui()
+
+func _apply_level(r, c):
+	if r == 0:
+		PreloadScript01.commentaires = c
+	elif r == 1:
+		PreloadScript01.bruitages = c
+	elif r == 2:
+		PreloadScript01.musique = c
+	PreloadScript01.apply_audio_settings()
+	PreloadScript01.save_settings()
+	play_validation()
+
+func _on_back_pressed():
+	if ignore_input:
+		return
+	ignore_input = true
+	play_cancel()
+	get_node("../TransitionScreen").transition()
 
 func _input(event):
 	if PreloadScript01.handle_input_event(event) or ignore_input:
 		return
 
-	elif event.is_action_pressed('P1_down') or event.is_action_pressed('P2_down'):
-		previous_vpos = current_vpos
-		check_previous_boundaries()
-		current_vpos += 1
-		check_current_boundaries()
-		previous_node = str(previous_vpos) + "_" + str(current_hpos)
-		current_node = str(current_vpos) + "_" + str(current_hpos)
+	if event.is_action_pressed('P1_down') or event.is_action_pressed('P2_down'):
+		current_vpos = (current_vpos + 1) % 4
+		if current_vpos < 3:
+			current_hpos = _get_saved_level(current_vpos)
 		play_wooowdown()
-		turn_on_off()
-
+		_refresh_ui()
 	elif event.is_action_pressed('P1_up') or event.is_action_pressed('P2_up'):
-		previous_vpos = current_vpos
-		check_previous_boundaries()
-		current_vpos -= 1
-		check_current_boundaries()
-		previous_node = str(previous_vpos) + "_" + str(current_hpos)
-		current_node = str(current_vpos) + "_" + str(current_hpos)
+		current_vpos = (current_vpos + 3) % 4
+		if current_vpos < 3:
+			current_hpos = _get_saved_level(current_vpos)
 		play_wooow()
-		turn_on_off()
-
+		_refresh_ui()
 	elif event.is_action_pressed('P1_right') or event.is_action_pressed('P2_right'):
-		previous_hpos = current_hpos
-		check_previous_boundaries()
-		current_hpos += 1
-		check_current_boundaries()
-		previous_node = str(current_vpos) + "_" + str(previous_hpos)
-		current_node = str(current_vpos) + "_" + str(current_hpos)
-		play_wooowdown()
-		turn_on_off()
-
+		if current_vpos < 3:
+			current_hpos = (current_hpos + 1) % 4
+			play_wooowdown()
+			_apply_level(current_vpos, current_hpos)
+			_refresh_ui()
 	elif event.is_action_pressed('P1_left') or event.is_action_pressed('P2_left'):
-		previous_hpos = current_hpos
-		check_previous_boundaries()
-		current_hpos -= 1
-		check_current_boundaries()
-		previous_node = str(current_vpos) + "_" + str(previous_hpos)
-		current_node = str(current_vpos) + "_" + str(current_hpos)
-		play_wooow()
-		turn_on_off()
-
-	elif event.is_action_pressed('P1_a') or event.is_action_pressed('P2_a'):
-		validation()
-	
-	elif PreloadScript01.is_key_or_button_press(event):
-		ignore_input = true
-		play_cancel()
-		get_node("../TransitionScreen").transition()
-
-func check_previous_boundaries():
-	if previous_vpos < 0:
-		previous_vpos = 2
-	elif previous_vpos > 2:
-		previous_vpos = 0
-	elif previous_hpos < 0:
-		previous_hpos = 3
-	elif previous_hpos > 3:
-		previous_hpos = 0
-
-func check_current_boundaries():
-	if current_vpos < 0:
-		current_vpos = 2
-	elif current_vpos > 2:
-		current_vpos = 0
-	elif current_hpos < 0:
-		current_hpos = 3
-	elif current_hpos > 3:
-		current_hpos = 0
-
-# Validation of level values
-func validation():
-	if get_node(current_node).modulate.a != 1:
-		get_node(current_node).modulate = PreloadScript01.BLACK
-		if current_vpos == 0:
-			get_node("0_" + str(PreloadScript01.commentaires)).modulate = PreloadScript01.WHITE
-			PreloadScript01.commentaires = current_hpos
-#			line_name = "commentaires_value"
-			concerned_bus = current_vpos + 1
-			change_sound_level()
-			play_validation()
-		elif current_vpos == 1:
-			get_node("1_" + str(PreloadScript01.bruitages)).modulate = PreloadScript01.WHITE
-			PreloadScript01.bruitages = current_hpos
-#			line_name = "bruitages_value"
-			concerned_bus = current_vpos + 1
-			change_sound_level()
-			play_validation()
+		if current_vpos < 3:
+			current_hpos = (current_hpos + 3) % 4
+			play_wooow()
+			_apply_level(current_vpos, current_hpos)
+			_refresh_ui()
+	elif PreloadScript01.is_confirm_press(event):
+		if current_vpos == 3:
+			_on_back_pressed()
 		else:
-			get_node("2_" + str(PreloadScript01.musique)).modulate = PreloadScript01.WHITE
-			PreloadScript01.musique = current_hpos
-#			line_name = "musique_value"
-			concerned_bus = current_vpos + 1
-			change_sound_level()
-			play_validation()
-#			get_node('/root/MusicController/Music').volume_db = PreloadScript01.musique_value
-			
-# Cursor color management
-func turn_on_off():
-	if get_node(previous_node).modulate.a == 1 and get_node(current_node).modulate.a == 1:
-		get_node(previous_node).modulate = PreloadScript01.VIOLET
-		get_node(current_node).modulate = PreloadScript01.BLACK
-	elif get_node(previous_node).modulate.a == 1:
-		get_node(previous_node).modulate = PreloadScript01.VIOLET
-		get_node(current_node).modulate = PreloadScript01.HALF
-	elif get_node(current_node).modulate.a == 1:
-		get_node(current_node).modulate = PreloadScript01.BLACK
-		get_node(previous_node).modulate = PreloadScript01.WHITE
-	else:
-		get_node(previous_node).modulate = PreloadScript01.WHITE
-		get_node(current_node).modulate = PreloadScript01.HALF
+			_apply_level(current_vpos, current_hpos)
+			_refresh_ui()
+	elif PreloadScript01.is_cancel_press(event):
+		_on_back_pressed()
 
 func _on_TransitionScreen_transitioned():
 	# warning-ignore:return_value_discarded
 	get_tree().change_scene("res://SCENES/Start_Screen.tscn")
-	
-func change_sound_level():
-	if current_hpos == 0:
-#		PreloadScript01.set(line_name, PreloadScript01.NO_SOUND_LEVEL)
-		AudioServer.set_bus_volume_db(concerned_bus, PreloadScript01.NO_SOUND_LEVEL)
-	elif current_hpos == 1:
-#		PreloadScript01.set(line_name, PreloadScript01.HALF_LEVEL)
-		AudioServer.set_bus_volume_db(concerned_bus, PreloadScript01.HALF_LEVEL)
-	elif current_hpos == 2:
-#		PreloadScript01.set(line_name, PreloadScript01.NORMAL_LEVEL)
-		AudioServer.set_bus_volume_db(concerned_bus, PreloadScript01.NORMAL_LEVEL)
-	else:
-#		PreloadScript01.set(line_name, PreloadScript01.MORE_THAN_FULL_LEVEL)
-		AudioServer.set_bus_volume_db(concerned_bus, PreloadScript01.MORE_THAN_FULL_LEVEL)
 
 func play_validation():
-#	$AudioValid.volume_db = PreloadScript01.bruitages_value
 	$AudioValid.play()
-	
+
 func play_cancel():
-	
-#	$AudioCancel.volume_db = PreloadScript01.bruitages_value
 	$AudioCancel.play()
-	yield($AudioCancel, "finished")
 
 func play_wooow():
-#	$AudioWooow.volume_db = PreloadScript01.bruitages_value
 	$AudioWooow.play()
-	
+
 func play_wooowdown():
-#	$AudioWooowDown.volume_db = PreloadScript01.bruitages_value
 	$AudioWooowDown.play()
