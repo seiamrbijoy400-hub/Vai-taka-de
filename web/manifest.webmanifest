@@ -1,0 +1,24 @@
+{
+  "name": "DOMESTIQUE BASTON",
+  "short_name": "Domestique Baston",
+  "description": "Retro 2D fighting game with VS CPU, 2P Local, and LAN/Online Room multiplayer.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#0c0c10",
+  "icons": [
+    {
+      "src": "icon-256.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "favicon.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    }
+  ]
+}

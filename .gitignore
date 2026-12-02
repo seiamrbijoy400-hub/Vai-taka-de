@@ -2,6 +2,8 @@
 web/*.wasm
 web/*.pck
 web/*.js
+!web/sw.js
 web/*.html
 !web/index.html
 web/favicon.png
+web/icon-256.png

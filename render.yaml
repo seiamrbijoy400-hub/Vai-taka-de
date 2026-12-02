@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: domestique-baston
+    runtime: python
+    plan: free
+    buildCommand: python3 tools/build_render.py
+    startCommand: python3 tools/serve_web.py --host 0.0.0.0 --port $PORT

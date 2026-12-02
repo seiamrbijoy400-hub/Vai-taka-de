@@ -7,6 +7,8 @@
 	<meta name='apple-mobile-web-app-capable' content='yes' />
 	<title>DOMESTIQUE BASTON</title>
 	<link rel='icon' type='image/png' href='favicon.png' />
+	<link rel='apple-touch-icon' href='icon-256.png' />
+	<link rel='manifest' href='manifest.webmanifest' />
 	<style type='text/css'>
 		* {
 			box-sizing: border-box;
@@ -1434,6 +1436,12 @@
 					}
 				} catch (_) {}
 			})();
+			// Register offline-first PWA Service Worker
+			if ('serviceWorker' in navigator) {
+				window.addEventListener('load', function() {
+					navigator.serviceWorker.register('./sw.js').catch(function() {});
+				});
+			}
 		})();
 	//]]></script>
 </body>
